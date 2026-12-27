@@ -76,6 +76,7 @@ const calendarBookingSchema = new mongoose.Schema({
 
 // Indexes for high-efficiency querying
 calendarBookingSchema.index({ organizationId: 1, date: 1 });
+calendarBookingSchema.index({ organizationId: 1, visibility: 1, date: 1 });
 
 // Middleware
 calendarBookingSchema.pre('save', function (next) {

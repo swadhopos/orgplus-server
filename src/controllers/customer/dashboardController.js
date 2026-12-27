@@ -17,7 +17,7 @@ exports.getDashboardSummary = async (req, res, next) => {
 
     // 1. Core Data
     const orgPromise = Organization.findOne({ _id: orgId, isDeleted: false })
-      .select('name primaryColor secondaryColor logoUrl type address city state pincode contactEmail contactPhone alternatePhone whatsappNumber socialLinks')
+      .select('name primaryColor secondaryColor logoUrl type address city state pincode contactEmail contactPhone alternatePhone whatsappNumber socialLinks publicCalendar')
       .lean();
 
     const configPromise = OrgConfig.findOne({ organizationId: orgId }).select('labels').lean();
@@ -198,6 +198,10 @@ exports.getDashboardSummary = async (req, res, next) => {
         labels: {
           group: config?.labels?.groupLabel || 'Group',
           member: config?.labels?.memberLabel || 'Member'
+        },
+        publicCalendar: {
+          isEnabled: org?.publicCalendar?.isEnabled !== false,
+          shareSlug: org?.publicCalendar?.shareSlug || null
         }
       }
     });

@@ -88,6 +88,7 @@ const meetingSchema = new mongoose.Schema({
 // Indexes
 meetingSchema.index({ committeeId: 1, organizationId: 1 });
 meetingSchema.index({ meetingDate: 1 });
+meetingSchema.index({ organizationId: 1, visibility: 1, meetingDate: 1 });
 
 // Middleware to update updatedAt
 meetingSchema.pre('save', function (next) {

@@ -37,6 +37,9 @@ const queueRoutes = require('./routes/queueRoutes');
 
 const app = express();
 
+// Trust first reverse proxy so rate limiters key by real client IP
+app.set('trust proxy', 1);
+
 // Security middleware
 app.use(helmet({
   crossOriginResourcePolicy: false, // Allow cross-origin images in dev

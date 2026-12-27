@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const crypto = require('crypto');
 
 const organizationSchema = new mongoose.Schema({
   name: {
@@ -146,6 +147,22 @@ const organizationSchema = new mongoose.Schema({
       message: '{VALUE} is not a valid status'
     },
     default: 'active'
+  },
+  publicCalendar: {
+    isEnabled: {
+      type: Boolean,
+      default: true
+    },
+    shareSlug: {
+      type: String,
+      unique: true,
+      sparse: true,
+      index: true,
+      trim: true,
+      lowercase: true,
+      match: [/^[a-z0-9-]+$/, 'Share slug may only contain lowercase letters, numbers, and hyphens'],
+      default: () => crypto.randomUUID()
+    }
   },
   // Audit fields
   createdAt: {

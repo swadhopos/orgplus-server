@@ -125,6 +125,7 @@ const eventSchema = new mongoose.Schema({
 eventSchema.index({ organizationId: 1, isDeleted: 1 });
 eventSchema.index({ organizationId: 1, status: 1 });
 eventSchema.index({ organizationId: 1, startDate: -1 });
+eventSchema.index({ organizationId: 1, visibility: 1, startDate: 1 });
 
 // ── Middleware ────────────────────────────────────────────────────────────────
 eventSchema.pre('save', function (next) {
