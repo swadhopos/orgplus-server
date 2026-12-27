@@ -1,6 +1,6 @@
 const winston = require('winston');
 const path = require('path');
-const { v4: uuidv4 } = require('uuid');
+const crypto = require('crypto');
 
 // Define log format
 const logFormat = winston.format.combine(
@@ -56,7 +56,7 @@ if (process.env.NODE_ENV !== 'production') {
 
 // Request ID generation utility
 const generateRequestId = () => {
-  return uuidv4();
+  return crypto.randomUUID();
 };
 
 // Helper function to create child logger with request context

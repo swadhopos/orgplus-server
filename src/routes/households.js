@@ -22,6 +22,9 @@ router.post('/', requirePermission('canManageHouseholds'), householdController.c
 // Create household via survey (bulk members)
 router.post('/survey', requirePermission('canTriageMembers', 'canManageHouseholds'), householdController.createHouseholdSurvey);
 
+// Bulk import households
+router.post('/import', requirePermission('canManageHouseholds'), householdController.importHouseholds);
+
 // List households
 router.get('/', requirePermission('canManageHouseholds'), householdController.listHouseholds);
 

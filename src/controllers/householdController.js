@@ -586,3 +586,165 @@ exports.relocateHousehold = async (req, res, next) => {
   }
 };
 
+/**
+ * Bulk import households with head member details
+ */
+exports.importHouseholds = async (req, res, next) => {
+  try {
+    const { orgId } = req.params;
+    const { items } = req.body;
+
+    const MAX_IMPORT_BATCH_SIZE = 500;
+    if (!items || !Array.isArray(items) || items.length === 0) {
+      throw new ValidationError('At least one group/household record is required for import');
+    }
+    if (items.length > MAX_IMPORT_BATCH_SIZE) {
+      throw new ValidationError(`Batch import cannot exceed ${MAX_IMPORT_BATCH_SIZE} records per request`);
+    }
+
+    const organization = await Organization.findOne({ _id: orgId, isDeleted: false });
+    if (!organization) {
+      throw new NotFoundError('Organization not found');
+    }
+
+    const results = {
+      total: items.length,
+      importedCount: 0,
+      failedCount: 0,
+      errors: []
+    };
+
+    const validGenders = ['male', 'female', 'other'];
+    const validMarital = ['single', 'married', 'divorced', 'widowed', 'separated'];
+    const validFinancial = ['APL', 'BPL', 'None'];
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const rowIndex = i + 1;
+
+      try {
+        if (!item.houseName || !item.houseName.toString().trim()) {
+          throw new Error('House / Group name is required');
+        }
+
+        let houseNumber = item.houseNumber ? item.houseNumber.toString().trim() : '';
+        if (!houseNumber) {
+          // Only increment organization house counter when auto-generating house number
+          const updatedOrg = await Organization.findOneAndUpdate(
+            { _id: orgId, isDeleted: false },
+            { $inc: { houseCounter: 1 } },
+            { new: true }
+          );
+          houseNumber = `${updatedOrg.orgNumber}-${updatedOrg.houseCounter}`;
+        }
+
+        let financialStatus = item.financialStatus;
+        if (!validFinancial.includes(financialStatus)) {
+          financialStatus = 'None';
+        }
+
+        const household = new Household({
+          houseName: item.houseName.toString().trim(),
+          houseNumber,
+          govHouseNumber: item.govHouseNumber ? item.govHouseNumber.toString().trim() : undefined,
+          ward: item.ward ? item.ward.toString().trim() : undefined,
+          panchayatMunicipality: item.panchayatMunicipality ? item.panchayatMunicipality.toString().trim() : undefined,
+          memberCounter: 0,
+          addressLine1: item.addressLine1 ? item.addressLine1.toString().trim() : undefined,
+          addressLine2: item.addressLine2 ? item.addressLine2.toString().trim() : undefined,
+          postalCode: item.postalCode ? item.postalCode.toString().trim() : undefined,
+          primaryMobile: item.primaryMobile ? item.primaryMobile.toString().trim() : undefined,
+          financialStatus,
+          status: item.status && ['active', 'relocated', 'inactive', 'archived'].includes(item.status) ? item.status : 'active',
+          organizationId: orgId,
+          createdByUserId: req.user.uid
+        });
+
+        await household.save();
+
+        // If head details are provided, create the Head Member (rollback household on failure)
+        if (item.headFullName && item.headFullName.toString().trim()) {
+          household.memberCounter = 1;
+          const memberNumber = `${household.houseNumber}-1`;
+
+          let gender = (item.headGender || '').toString().toLowerCase().trim();
+          if (!validGenders.includes(gender)) {
+            gender = 'other'; // neutral fallback instead of assuming male
+          }
+
+          let maritalStatus = (item.headMaritalStatus || '').toString().toLowerCase().trim();
+          if (!validMarital.includes(maritalStatus)) {
+            maritalStatus = 'married';
+          }
+
+          let parsedDob = undefined;
+          if (item.headDateOfBirth) {
+            const d = new Date(item.headDateOfBirth);
+            if (!isNaN(d.getTime())) {
+              parsedDob = d;
+            }
+          }
+
+          const headMember = new Member({
+            memberSequence: 1,
+            memberNumber,
+            fullName: item.headFullName.toString().trim(),
+            gender,
+            maritalStatus,
+            dateOfBirth: parsedDob,
+            mobileNumber: item.headMobile ? item.headMobile.toString().trim() : (item.primaryMobile ? item.primaryMobile.toString().trim() : undefined),
+            email: item.headEmail ? item.headEmail.toString().trim() : undefined,
+            occupation: item.headOccupation ? item.headOccupation.toString().trim() : undefined,
+            medicalInfo: item.headBloodGroup ? { bloodGroup: item.headBloodGroup.toString().trim() } : undefined,
+            currentHouseholdId: household._id,
+            status: 'active',
+            verificationStatus: 'verified',
+            organizationId: orgId,
+            createdByUserId: req.user.uid
+          });
+
+          try {
+            await headMember.save();
+            household.headMemberId = headMember._id;
+            await household.save();
+          } catch (memberErr) {
+            if (typeof Household.deleteOne === 'function') {
+              await Household.deleteOne({ _id: household._id }).catch(() => {});
+            }
+            throw memberErr;
+          }
+        }
+
+        // Trigger auto-assign plans only after full row succeeds
+        autoAssignPlansToNewTarget(orgId, household._id, 'HOUSEHOLD', req.user.uid).catch(err =>
+          console.error('Failed auto-assigning plans to imported household:', err)
+        );
+
+        results.importedCount++;
+      } catch (err) {
+        results.failedCount++;
+        results.errors.push({
+          row: rowIndex,
+          houseName: item.houseName || 'Unknown',
+          error: err.message || 'Failed to import row'
+        });
+      }
+    }
+
+    logger.info('Household batch import completed', {
+      orgId,
+      total: results.total,
+      importedCount: results.importedCount,
+      failedCount: results.failedCount,
+      userId: req.user.uid
+    });
+
+    res.status(200).json({
+      success: true,
+      data: results
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+

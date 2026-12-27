@@ -33,6 +33,7 @@ const customerRoutes = require('./routes/customer/index');
 const supportTicketRoutes = require('./routes/supportTickets');
 const adminSupportTicketRoutes = require('./routes/adminSupportTickets');
 const backupRoutes = require('./routes/backupRoutes');
+const queueRoutes = require('./routes/queueRoutes');
 
 const app = express();
 
@@ -265,6 +266,12 @@ app.use('/api/organizations/:orgId/support-tickets',
   authenticateToken,
   requireOrgAccess,
   supportTicketRoutes
+);
+
+app.use('/api/organizations/:orgId/queues',
+  authenticateToken,
+  requireOrgAccess,
+  queueRoutes
 );
 
 // Only mount meetings on the organization root
