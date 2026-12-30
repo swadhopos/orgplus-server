@@ -13,6 +13,10 @@ router.use(authenticateToken);
 // GET /api/organizations/:orgId/calendar?startDate=...&endDate=...
 router.get('/', calendarController.getCalendarItems);
 
+// Public calendar link settings (view & toggle/regenerate shareSlug)
+router.get('/public-settings', calendarController.getPublicCalendarSettings);
+router.put('/public-settings', requireRole('admin', 'staff', 'orgMember'), requireMainCommitteeAccess, calendarController.updatePublicCalendarSettings);
+
 // Conflict checking endpoint
 // POST /api/organizations/:orgId/calendar/check-conflicts
 router.post('/check-conflicts', requireRole('admin', 'staff', 'orgMember'), requireMainCommitteeAccess, calendarController.checkConflicts);
