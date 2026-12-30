@@ -290,85 +290,102 @@ exports.deleteBooking = async (req, res, next) => {
 
 /**
  * Get public calendar share settings for an organization.
- * Auto-initializes a UUID shareSlug for legacy organizations that don't have one yet.
+ * Reads with .lean() first so Mongoose schema defaults never fabricate an unsaved shareSlug
+ * for legacy organizations; if missing in DB, generates and persists one atomically.
  */
 exports.getPublicCalendarSettings = async (req, res, next) => {
     try {
         const { orgId } = req.params;
 
-        const organization = await Organization.findOne({ _id: orgId, isDeleted: false });
-        if (!organization) {
-            throw new AppError('Organization not found', 404);
-        }
+            const existing = await Organization.findOne({ _id: orgId, isDeleted: false })
+                .select('publicCalendar')
+                .lean();
 
-        let needsSave = false;
-        if (!organization.publicCalendar) {
-            organization.publicCalendar = {
-                isEnabled: true,
-                shareSlug: crypto.randomUUID()
-            };
-            needsSave = true;
-        } else if (!organization.publicCalendar.shareSlug) {
-            organization.publicCalendar.shareSlug = crypto.randomUUID();
-            needsSave = true;
-        }
-
-        if (needsSave) {
-            await organization.save();
-            clearPublicCalendarCache();
-        }
-
-        res.status(200).json({
-            success: true,
-            data: {
-                isEnabled: organization.publicCalendar.isEnabled !== false,
-                shareSlug: organization.publicCalendar.shareSlug
+            if (!existing) {
+                throw new AppError('Organization not found', 404);
             }
-        });
-    } catch (error) {
-        next(error);
-    }
-};
 
-/**
- * Update public calendar share settings (enable/disable and/or regenerate shareSlug).
- */
-exports.updatePublicCalendarSettings = async (req, res, next) => {
-    try {
-        const { orgId } = req.params;
-        const { isEnabled, regenerateSlug } = req.body || {};
+                if (existing.publicCalendar && existing.publicCalendar.shareSlug) {
+                    return res.status(200).json({
+                        success: true,
+                        data: {
+                            isEnabled: existing.publicCalendar.isEnabled !== false,
+                            shareSlug: existing.publicCalendar.shareSlug
+                        }
+                    });
+                }
 
-        const organization = await Organization.findOne({ _id: orgId, isDeleted: false });
-        if (!organization) {
-            throw new AppError('Organization not found', 404);
-        }
+                const newSlug = crypto.randomUUID();
+                const isEnabled = existing.publicCalendar?.isEnabled !== false;
 
-        if (!organization.publicCalendar) {
-            organization.publicCalendar = {
-                isEnabled: true,
-                shareSlug: crypto.randomUUID()
-            };
-        }
+                await Organization.findOneAndUpdate(
+                    { _id: orgId, isDeleted: false },
+                    {
+                        $set: {
+                            'publicCalendar.isEnabled': isEnabled,
+                            'publicCalendar.shareSlug': newSlug
+                        }
+                    },
+                    { new: true }
+                );
+                clearPublicCalendarCache();
 
-        if (typeof isEnabled === 'boolean') {
-            organization.publicCalendar.isEnabled = isEnabled;
-        }
-
-        if (regenerateSlug === true || !organization.publicCalendar.shareSlug) {
-            organization.publicCalendar.shareSlug = crypto.randomUUID();
-        }
-
-        await organization.save();
-        clearPublicCalendarCache();
-
-        res.status(200).json({
-            success: true,
-            data: {
-                isEnabled: organization.publicCalendar.isEnabled !== false,
-                shareSlug: organization.publicCalendar.shareSlug
+                res.status(200).json({
+                    success: true,
+                    data: {
+                isEnabled,
+                        shareSlug: newSlug
+                    }
+                });
+            } catch (error) {
+                next(error);
             }
-        });
-    } catch (error) {
-        next(error);
-    }
-};
+        };
+
+        /**
+         * Update public calendar share settings (enable/disable and/or regenerate shareSlug).
+         */
+        exports.updatePublicCalendarSettings = async (req, res, next) => {
+            try {
+                const { orgId } = req.params;
+                const { isEnabled, regenerateSlug } = req.body || {};
+
+                    const existing = await Organization.findOne({ _id: orgId, isDeleted: false })
+                        .select('publicCalendar')
+                        .lean();
+
+                    if (!existing) {
+                        throw new AppError('Organization not found', 404);
+                    }
+
+                    const nextEnabled = typeof isEnabled === 'boolean'
+                        ? isEnabled
+                        : existing.publicCalendar?.isEnabled !== false;
+
+                    const nextSlug = (regenerateSlug === true || !existing.publicCalendar?.shareSlug)
+                        ? crypto.randomUUID()
+                        : existing.publicCalendar.shareSlug;
+
+                    await Organization.findOneAndUpdate(
+                        { _id: orgId, isDeleted: false },
+                        {
+                            $set: {
+                                'publicCalendar.isEnabled': nextEnabled,
+                                'publicCalendar.shareSlug': nextSlug
+                            }
+                        },
+                        { new: true }
+                    );
+                    clearPublicCalendarCache();
+
+                    res.status(200).json({
+                        success: true,
+                        data: {
+                isEnabled: nextEnabled,
+                            shareSlug: nextSlug
+                        }
+                    });
+                } catch (error) {
+                    next(error);
+                }
+            };
