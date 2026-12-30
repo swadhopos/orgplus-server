@@ -21,11 +21,8 @@ const calendarBookingSchema = new mongoose.Schema({
     },
     type: {
         type: String,
-        enum: {
-            // Built-in types; UI can also allow open text if enum is removed, but enum keeps it clean
-            values: ['marriage', 'funeral', 'branch_meeting', 'maintenance', 'other'],
-            message: '{VALUE} is not a valid booking type'
-        },
+        trim: true,
+        maxlength: [80, 'Booking type cannot exceed 80 characters'],
         default: 'other'
     },
     date: {
